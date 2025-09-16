@@ -1,0 +1,240 @@
+import React, { useState} from 'react';
+import { Send, Search, MoreVertical, Phone, Video, Settings, LogOut, MessageCircle, Users } from 'lucide-react';
+import { User, Message, Chat } from '../types/index';
+import { useWallet } from '../hooks/useWallet';
+
+interface MessagingInterfaceProps {
+  user: User;
+  onLogout: () => void;
+}
+
+export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, onLogout }) => {
+  const [selectedChat, setSelectedChat] = useState<Chat | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [newMessage, setNewMessage] = useState('');
+  const [chats] = useState<Chat[]>([
+    {
+      id: '1',
+      participants: [user.address, '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F'],
+      lastMessage: {
+        id: '1',
+        sender: '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F',
+        recipient: user.address,
+        content: 'Hey there! Welcome to Web3 Messenger!',
+        timestamp: new Date(),
+        type: 'text'
+      },
+      unreadCount: 1
+    }
+  ]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const { disconnectWallet } = useWallet();
+
+  const sendMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMessage.trim() || !selectedChat) return;
+
+    const message: Message = {
+      id: Date.now().toString(),
+      sender: user.address,
+      recipient: selectedChat.participants.find(p => p !== user.address) || '',
+      content: newMessage,
+      timestamp: new Date(),
+      type: 'text'
+    };
+
+    setMessages(prev => [...prev, message]);
+    setNewMessage('');
+  };
+
+  const handleLogout = () => {
+    disconnectWallet();
+    localStorage.removeItem('userProfile');
+    onLogout();
+  };
+
+  return (
+    <div className="h-screen flex bg-gradient-to-br from-slate-50 to-purple-50">
+      {/* Sidebar */}
+      <div className="w-80 bg-white/80 backdrop-blur-xl border-r border-gray-200/50 flex flex-col shadow-xl">
+        {/* Header */}
+        <div className="p-6 border-b border-gray-200/50 bg-gradient-to-r from-purple-500/5 to-pink-500/5">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center space-x-3">
+              <div className="relative">
+                <img 
+                  src={user.profilePicture} 
+                  alt={user.username}
+                  className="w-12 h-12 rounded-2xl object-cover shadow-lg"
+                />
+                <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full"></div>
+              </div>
+              <div>
+                <h2 className="font-bold text-gray-800 text-lg">{user.username}</h2>
+                <p className="text-sm text-emerald-500 font-medium">● Online</p>
+              </div>
+            </div>
+            <div className="flex items-center space-x-2">
+              <button className="p-2 hover:bg-purple-100 rounded-xl transition-all duration-200 hover:scale-110">
+                <Settings className="w-5 h-5 text-gray-600" />
+              </button>
+              <button 
+                onClick={handleLogout}
+                className="p-2 hover:bg-red-100 rounded-xl transition-all duration-200 hover:scale-110"
+              >
+                <LogOut className="w-5 h-5 text-red-500" />
+              </button>
+            </div>
+          </div>
+          
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+            <input
+              type="text"
+              placeholder="Search chats..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-12 pr-4 py-3 bg-gray-100/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all duration-200 text-gray-700"
+            />
+          </div>
+        </div>
+
+        {/* Chat List */}
+        <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
+          {chats.map((chat) => (
+            <div
+              key={chat.id}
+              onClick={() => setSelectedChat(chat)}
+              className={`p-4 border-b border-gray-100/50 cursor-pointer hover:bg-purple-50/50 transition-all duration-200 ${
+                selectedChat?.id === chat.id ? 'bg-gradient-to-r from-purple-50 to-pink-50 border-purple-200/50 shadow-sm' : ''
+              }`}
+            >
+              <div className="flex items-center space-x-3">
+                <div className="relative">
+                  <div className="w-14 h-14 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                    {chat.participants[1].slice(-2).toUpperCase()}
+                  </div>
+                  <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-gray-900 truncate text-lg">
+                      {chat.participants[1].slice(0, 6)}...{chat.participants[1].slice(-4)}
+                    </h3>
+                    <span className="text-sm text-gray-500 font-medium">2m</span>
+                  </div>
+                  <p className="text-gray-600 truncate">
+                    {chat.lastMessage?.content || 'No messages yet'}
+                  </p>
+                </div>
+                {chat.unreadCount > 0 && (
+                  <div className="bg-gradient-to-r from-purple-500 to-pink-500 text-white text-sm rounded-full w-6 h-6 flex items-center justify-center font-bold shadow-lg animate-pulse">
+                    {chat.unreadCount}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Chat Area */}
+      <div className="flex-1 flex flex-col">
+        {selectedChat ? (
+          <>
+            {/* Chat Header */}
+            <div className="p-6 bg-white/80 backdrop-blur-xl border-b border-gray-200/50 flex items-center justify-between shadow-sm">
+              <div className="flex items-center space-x-3">
+                <div className="w-12 h-12 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg">
+                  {selectedChat.participants[1].slice(-2).toUpperCase()}
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-800 text-lg">
+                    {selectedChat.participants[1].slice(0, 6)}...{selectedChat.participants[1].slice(-4)}
+                  </h3>
+                  <p className="text-sm text-emerald-500 font-medium">● Online</p>
+                </div>
+              </div>
+              
+              <div className="flex items-center space-x-2">
+                <button className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
+                  <Phone className="w-5 h-5 text-gray-600" />
+                </button>
+                <button className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
+                  <Video className="w-5 h-5 text-gray-600" />
+                </button>
+                <button className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
+                  <MoreVertical className="w-5 h-5 text-gray-600" />
+                </button>
+              </div>
+            </div>
+
+            {/* Messages */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-gradient-to-b from-purple-50/30 to-pink-50/30 scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
+              <div className="flex justify-start">
+                <div className="bg-white rounded-3xl rounded-tl-lg px-6 py-4 max-w-sm shadow-lg border border-gray-100">
+                  <p className="text-gray-800 text-lg">Hey there! Welcome to Web3 Messenger!</p>
+                  <p className="text-sm text-gray-500 mt-2 font-medium">2:30 PM</p>
+                </div>
+              </div>
+              
+              {messages.map((message) => (
+                <div
+                  key={message.id}
+                  className={`flex ${message.sender === user.address ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
+                    message.sender === user.address
+                      ? 'bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 text-white rounded-tr-lg shadow-lg'
+                      : 'bg-white text-gray-800 rounded-tl-lg shadow-lg border border-gray-100'
+                  }`}>
+                    <p className="text-lg">{message.content}</p>
+                    <p className={`text-sm mt-2 font-medium ${
+                      message.sender === user.address ? 'text-purple-200' : 'text-gray-500'
+                    }`}>
+                      {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Message Input */}
+            <div className="p-6 bg-white/80 backdrop-blur-xl border-t border-gray-200/50">
+              <form onSubmit={sendMessage} className="flex items-center space-x-3">
+                <input
+                  type="text"
+                  value={newMessage}
+                  onChange={(e) => setNewMessage(e.target.value)}
+                  placeholder="Type a message..."
+                  className="flex-1 px-6 py-4 bg-gray-100/80 rounded-3xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all duration-200 text-lg"
+                />
+                <button
+                  type="submit"
+                  disabled={!newMessage.trim()}
+                  className="bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 hover:from-purple-600 hover:via-pink-600 hover:to-blue-600 text-white p-4 rounded-3xl transition-all duration-300 transform hover:scale-110 hover:shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+                >
+                  <Send className="w-5 h-5" />
+                </button>
+              </form>
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 flex items-center justify-center bg-gradient-to-br from-purple-50/50 to-pink-50/50">
+            <div className="text-center">
+              <div className="w-24 h-24 bg-gradient-to-r from-purple-400 via-pink-400 to-blue-400 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-2xl">
+                <MessageCircle className="w-12 h-12 text-white" />
+              </div>
+              <h3 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-4">Welcome to Web3 Messenger</h3>
+              <p className="text-gray-600 text-lg mb-6">Select a chat to start messaging on the decentralized web</p>
+              <div className="flex items-center justify-center space-x-2 text-purple-500">
+                <Users className="w-5 h-5" />
+                <span className="font-medium">Secure • Decentralized • Private</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
