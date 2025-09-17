@@ -65,7 +65,7 @@ export const WalletConnection: React.FC<WalletConnectionProps> = ({ onConnect })
 
           {!wallet.isConnected ? (
             <button
-              onClick={handleConnect}
+              onClick={() => handleConnect()}
               disabled={isLoading}
               className="w-full bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 hover:from-purple-600 hover:via-pink-600 hover:to-blue-600 text-white font-semibold py-4 px-6 rounded-2xl transition-all duration-300 transform hover:scale-105 hover:shadow-2xl disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center space-x-3 relative overflow-hidden group"
             >

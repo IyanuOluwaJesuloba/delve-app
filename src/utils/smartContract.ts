@@ -34,11 +34,11 @@ const REGISTRATION_ABI = [
   'event ChatCreated(string chatId, address[] participants)'
 ] as const;
 
-const CHAT_ABI = [
-  'function getChat(string memory chatId) public view returns (address[] memory, string[] memory, uint256)',
-  'function sendMessage(string memory chatId, string memory content) public',
-  'function getMessages(string memory chatId, uint256 from, uint256 count) public view returns (Message[] memory)'
-] as const;
+// const CHAT_ABI = [
+//   'function getChat(string memory chatId) public view returns (address[] memory, string[] memory, uint256)',
+//   'function sendMessage(string memory chatId, string memory content) public',
+//   'function getMessages(string memory chatId, uint256 from, uint256 count) public view returns (Message[] memory)'
+// ] as const;
 
 // Contract addresses from environment variables
 const PROFILE_CONTRACT_ADDRESS = import.meta.env.VITE_PROFILE_CONTRACT_ADDRESS;
@@ -52,7 +52,7 @@ export class SmartContractService {
   private provider: BrowserProvider;
   private profileContract: ethers.Contract | null = null;
   private registrationContract: ethers.Contract | null = null;
-  private chatContract: ethers.Contract | null = null;
+  // private chatContract: ethers.Contract | null = null;
   private jsonRpcProvider: ethers.JsonRpcProvider | null = null;
 
   constructor() {

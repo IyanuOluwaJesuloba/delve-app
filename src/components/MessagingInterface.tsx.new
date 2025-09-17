@@ -232,7 +232,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
             <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-gradient-to-b from-purple-50/30 to-pink-50/30 scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
               <div className="flex justify-start">
                 <div className="bg-white rounded-3xl rounded-tl-lg px-6 py-4 max-w-sm shadow-lg border border-gray-100">
-                  <p className="text-gray-800 text-lg">Hey there! Welcome to Web3 Messenger!</p>
+                  <p className="text-gray-800 text-lg">Hey there, Welcome to Delve!</p>
                   <p className="text-sm text-gray-500 mt-2 font-medium">2:30 PM</p>
                 </div>
               </div>

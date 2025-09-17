@@ -31,12 +31,12 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
   const [chats] = useState<Chat[]>([
     {
       id: '1',
-      participants: [user.address, '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F'],
+      participants: [user.address, ],
       lastMessage: {
         id: '1',
         sender: '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F',
         recipient: user.address,
-        content: 'Hey there, Welcome to Delve! Your go to Web3 Messenger!',
+        content: 'Hey there, Welcome to Delve! Your go to Delve!',
         timestamp: new Date().toISOString(),
         type: 'text' as const
       },
@@ -217,7 +217,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
             <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-gradient-to-b from-purple-50/30 to-pink-50/30 scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
               <div className="flex justify-start">
                 <div className="bg-white rounded-3xl rounded-tl-lg px-6 py-4 max-w-sm shadow-lg border border-gray-100">
-                  <p className="text-gray-800 text-lg">Hey there! Welcome to Web3 Messenger!</p>
+                  <p className="text-gray-800 text-lg">Hey there, welcome to Delve!</p>
                   <p className="text-sm text-gray-500 mt-2 font-medium">2:30 PM</p>
                 </div>
               </div>
@@ -269,7 +269,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
               <div className="w-24 h-24 bg-gradient-to-r from-purple-400 via-pink-400 to-blue-400 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-2xl">
                 <MessageCircle className="w-12 h-12 text-white" />
               </div>
-              <h3 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-4">Welcome to Web3 Messenger</h3>
+              <h3 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-4">Welcome to Delve</h3>
               <p className="text-gray-600 text-lg mb-6">Select a chat to start messaging on the decentralized web</p>
               <div className="flex items-center justify-center space-x-2 text-purple-500">
                 <Users className="w-5 h-5" />
