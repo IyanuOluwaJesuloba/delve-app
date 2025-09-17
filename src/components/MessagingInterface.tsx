@@ -31,7 +31,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
   const [chats] = useState<Chat[]>([
     {
       id: '1',
-      participants: [user.address, ],
+      participants: [user.address, '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F'],
       lastMessage: {
         id: '1',
         sender: '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F',
