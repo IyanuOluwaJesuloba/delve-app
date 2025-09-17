@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Send, Search, MoreVertical, Phone, Video, Settings, LogOut, MessageCircle, Users } from 'lucide-react';
 import { User } from '../types/index';
 import { useWallet } from '../hooks/useWallet';
+import { SmartContractService } from '../utils/smartContract';
 
 // Define the Message interface to match our usage
 type Message = {
@@ -46,6 +47,74 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
   const [searchTerm, setSearchTerm] = useState('');
   const { disconnectWallet } = useWallet();
 
+  // Profiles from smart contract
+  const [currentProfile, setCurrentProfile] = useState<{ ensName?: string; avatarUrl?: string }>({
+    ensName: user.ensName,
+    avatarUrl: user.profilePicture,
+  });
+  const [addressProfiles, setAddressProfiles] = useState<Record<string, { ensName?: string; avatarUrl?: string }>>({});
+
+  const ipfsToHttp = (hash?: string) => {
+    if (!hash) return undefined;
+    const cleaned = hash.replace(/^ipfs:\/\//, '');
+    return `https://ipfs.io/ipfs/${cleaned}`;
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    const svc = new SmartContractService();
+    const load = async () => {
+      try {
+        if (!user?.address) return;
+        const data = await svc.getUser(user.address);
+        if (!mounted || !data) return;
+        setCurrentProfile({
+          ensName: data.ensName || user.ensName || user.username,
+          avatarUrl: ipfsToHttp(data.profileHash) || user.profilePicture,
+        });
+      } catch (e) {
+        // keep fallbacks
+        setCurrentProfile({ ensName: user.ensName || user.username, avatarUrl: user.profilePicture });
+      }
+    };
+    load();
+    return () => {
+      mounted = false;
+    };
+  }, [user.address]);
+
+  // Prefetch profiles for chat participants (other than current user)
+  useEffect(() => {
+    let mounted = true;
+    const svc = new SmartContractService();
+    const fetchFor = async (addr: string) => {
+      try {
+        const data = await svc.getUser(addr);
+        if (!mounted || !data) return;
+        setAddressProfiles(prev => ({
+          ...prev,
+          [addr]: {
+            ensName: data.ensName || undefined,
+            avatarUrl: ipfsToHttp(data.profileHash),
+          },
+        }));
+      } catch {
+        // ignore, use fallback display
+      }
+    };
+    const others = Array.from(
+      new Set(
+        chats.flatMap(c => c.participants.filter(p => p.toLowerCase() !== user.address.toLowerCase()))
+      )
+    );
+    others.forEach(addr => {
+      if (!addressProfiles[addr]) fetchFor(addr);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [chats, user.address]);
+
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMessage.trim() || !selectedChat) return;
@@ -77,37 +146,31 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
     onLogout();
   };
 
-//   if (!selectedChat) {
-//     return (
-//       <div className="h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-purple-50">
-//         <div className="text-center p-8 bg-white rounded-2xl shadow-xl">
-//           <MessageCircle className="w-16 h-16 mx-auto text-purple-400 mb-4" />
-//           <h2 className="text-2xl font-bold text-gray-800 mb-2">No Chat Selected</h2>
-//           <p className="text-gray-600">Select a chat to start messaging</p>
-//         </div>
-//       </div>
-//     );
-//   }
-
   // Main chat interface
   return (
     <div className="h-screen flex bg-gradient-to-br from-slate-50 to-purple-50">
       {/* Sidebar */}
-      <div className="w-80 bg-white/80 backdrop-blur-xl border-r border-gray-200/50 flex flex-col shadow-xl">
+      <div className="w-100 bg-white/80 backdrop-blur-xl border-r border-gray-200/50 flex flex-col shadow-xl">
         {/* Header */}
         <div className="p-6 border-b border-gray-200/50 bg-gradient-to-r from-purple-500/5 to-pink-500/5">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center space-x-3">
               <div className="relative">
-                <img 
-                  src={user.profilePicture} 
-                  alt={user.username}
-                  className="w-12 h-12 rounded-2xl object-cover shadow-lg"
-                />
+                {currentProfile.avatarUrl ? (
+                  <img 
+                    src={currentProfile.avatarUrl} 
+                    alt={currentProfile.ensName || user.username}
+                    className="w-12 h-12 rounded-2xl object-cover shadow-lg"
+                  />
+                ) : (
+                  <div className="w-12 h-12 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg">
+                    {user.username.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
                 <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full"></div>
               </div>
               <div>
-                <h2 className="font-bold text-gray-800 text-lg">{user.username}</h2>
+                <h2 className="font-bold text-gray-800 text-lg">{currentProfile.ensName || user.username}</h2>
                 <p className="text-sm text-emerald-500 font-medium">● Online</p>
               </div>
             </div>
@@ -140,6 +203,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
         <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
               {chats.map((chat) => {
                 const otherParticipant = chat.participants.find(p => p !== user.address) || chat.participants[0];
+                const otherProfile = addressProfiles[otherParticipant];
                 return (
                   <div
                     key={chat.id}
@@ -149,16 +213,21 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                     }`}
                   >
                     <div className="flex items-center space-x-3">
-                      <div className="relative">
-                        <div className="w-14 h-14 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                      {otherProfile?.avatarUrl ? (
+                        <img
+                          src={otherProfile.avatarUrl}
+                          alt={otherProfile.ensName || otherParticipant}
+                          className="w-14 h-14 rounded-2xl object-cover shadow-lg"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg">
                           {otherParticipant.slice(0, 2).toUpperCase()}
                         </div>
-                        <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></div>
-                      </div>
+                      )}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <h3 className="font-semibold text-gray-900 truncate text-lg">
-                            {otherParticipant.slice(0, 6)}...{otherParticipant.slice(-4)}
+                            {otherProfile?.ensName || `${otherParticipant.slice(0, 6)}...${otherParticipant.slice(-4)}`}
                           </h3>
                           <span className="text-sm text-gray-500 font-medium">
                             {chat.lastMessage?.timestamp ? 
@@ -189,17 +258,35 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
             {/* Chat Header */}
             <div className="p-6 bg-white/80 backdrop-blur-xl border-b border-gray-200/50 flex items-center justify-between shadow-sm">
               <div className="flex items-center space-x-3">
-                <div className="w-12 h-12 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg">
-                  {selectedChat.participants[1].slice(-2).toUpperCase()}
-                </div>
-                <div>
-                  <h3 className="font-bold text-gray-800 text-lg">
-                    {selectedChat.participants[1].slice(0, 6)}...{selectedChat.participants[1].slice(-4)}
-                  </h3>
-                  <p className="text-sm text-emerald-500 font-medium">● Online</p>
-                </div>
+                {(() => {
+                  const other = selectedChat.participants.find(p => p !== user.address) || selectedChat.participants[0];
+                  const p = addressProfiles[other];
+                  return p?.avatarUrl ? (
+                    <img
+                      src={p.avatarUrl}
+                      alt={p.ensName || other}
+                      className="w-12 h-12 rounded-2xl object-cover shadow-lg"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg">
+                      {other.slice(-2).toUpperCase()}
+                    </div>
+                  );
+                })()}
               </div>
-              
+              <div>
+                {(() => {
+                  const other = selectedChat.participants.find(p => p !== user.address) || selectedChat.participants[0];
+                  const p = addressProfiles[other];
+                  return (
+                    <h3 className="font-bold text-gray-800 text-lg">
+                      {p?.ensName || `${other.slice(0, 6)}...${other.slice(-4)}`}
+                    </h3>
+                  );
+                })()}
+                <p className="text-sm text-emerald-500 font-medium">● Online</p>
+              </div>
+
               <div className="flex items-center space-x-2">
                 <button className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
                   <Phone className="w-5 h-5 text-gray-600" />
@@ -211,7 +298,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                   <MoreVertical className="w-5 h-5 text-gray-600" />
                 </button>
               </div>
-            </div>
+              </div>
 
             {/* Messages */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-gradient-to-b from-purple-50/30 to-pink-50/30 scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
