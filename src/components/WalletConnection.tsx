@@ -7,16 +7,31 @@ interface WalletConnectionProps {
 }
 
 export const WalletConnection: React.FC<WalletConnectionProps> = ({ onConnect }) => {
-  const { wallet, isLoading, connectWallet } = useWallet();
+  const { wallet, isLoading, connectWallet, disconnectWallet } = useWallet();
 
-  React.useEffect(() => {
-    if (wallet.isConnected && wallet.address) {
-      onConnect(wallet.address);
+  const handleConnect = async (isSwitching: boolean = false) => {
+    if (isSwitching) {
+      // Reset wallet state when switching wallets
+      disconnectWallet();
+      // After disconnecting, wait a bit before showing the connect wallet UI again
+      await new Promise(resolve => setTimeout(resolve, 300));
+      // Now connect the new wallet
+      const connected = await connectWallet();
+      if (connected) {
+        // Only call onConnect for the initial connection, not when switching wallets
+        setTimeout(() => {
+          onConnect(wallet.address!);
+        }, 1000);
+      }
+    } else {
+      // Initial connection
+      const connected = await connectWallet();
+      if (connected) {
+        setTimeout(() => {
+          onConnect(wallet.address!);
+        }, 1000);
+      }
     }
-  }, [wallet.isConnected, wallet.address, onConnect]);
-
-  const handleConnect = async () => {
-    await connectWallet();
   };
 
   return (
@@ -26,7 +41,7 @@ export const WalletConnection: React.FC<WalletConnectionProps> = ({ onConnect })
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-purple-500 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse"></div>
         <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-blue-500 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse animation-delay-2000"></div>
         <div className="absolute top-40 left-40 w-60 h-60 bg-indigo-500 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse animation-delay-4000"></div>
-      </div>
+      </div> 
       
       <div className="max-w-md w-full">
         <div className="bg-white/5 backdrop-blur-xl rounded-3xl shadow-2xl p-8 border border-white/10 relative overflow-hidden">
@@ -42,8 +57,9 @@ export const WalletConnection: React.FC<WalletConnectionProps> = ({ onConnect })
               </div>
             </div>
             <h1 className="text-4xl font-bold bg-gradient-to-r from-white via-purple-200 to-blue-200 bg-clip-text text-transparent mb-3">
-              Web3 Messenger
+              Delve
             </h1>
+            <p className="text-white/80 text-3xl">Delve</p>
             <p className="text-purple-200/80 text-lg">Connect your wallet to enter the decentralized future</p>
           </div>
 
@@ -76,9 +92,23 @@ export const WalletConnection: React.FC<WalletConnectionProps> = ({ onConnect })
                   <div className="w-3 h-3 bg-emerald-400 rounded-full animate-pulse"></div>
                   <p className="text-emerald-300 font-semibold">Wallet Connected</p>
                 </div>
-                <p className="text-white/90 font-mono text-sm bg-black/20 rounded-lg px-3 py-2">
+                <p className="text-white/90 font-mono text-sm bg-black/20 rounded-lg px-3 py-2 mb-4">
                   {wallet.address?.slice(0, 6)}...{wallet.address?.slice(-4)}
                 </p>
+                <div className="space-y-3">
+                  <button
+                    onClick={() => handleConnect(true)}
+                    className="w-full bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 font-medium py-2 px-4 rounded-xl transition-all duration-300 border border-blue-500/30 hover:border-blue-400/50"
+                  >
+                    Connect Different Wallet
+                  </button>
+                  <button
+                    onClick={disconnectWallet}
+                    className="w-full bg-red-500/20 hover:bg-red-500/30 text-red-300 font-medium py-2 px-4 rounded-xl transition-all duration-300 border border-red-500/30 hover:border-red-400/50"
+                  >
+                    Disconnect Wallet
+                  </button>
+                </div>
               </div>
               <div className="text-center">
                 <div className="relative mx-auto w-12 h-12 mb-4">

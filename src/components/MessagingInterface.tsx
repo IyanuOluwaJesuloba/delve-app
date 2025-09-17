@@ -1,7 +1,24 @@
-import React, { useState} from 'react';
+import React, { useState } from 'react';
 import { Send, Search, MoreVertical, Phone, Video, Settings, LogOut, MessageCircle, Users } from 'lucide-react';
-import { User, Message, Chat } from '../types/index';
+import { User } from '../types/index';
 import { useWallet } from '../hooks/useWallet';
+
+// Define the Message interface to match our usage
+type Message = {
+  id: string;
+  sender: string;
+  recipient: string;
+  content: string;
+  timestamp: string;
+  type: 'text' | 'image' | 'file';
+};
+
+interface Chat {
+  id: string;
+  participants: string[];
+  lastMessage: Message;
+  unreadCount: number;
+}
 
 interface MessagingInterfaceProps {
   user: User;
@@ -10,7 +27,6 @@ interface MessagingInterfaceProps {
 
 export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, onLogout }) => {
   const [selectedChat, setSelectedChat] = useState<Chat | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [chats] = useState<Chat[]>([
     {
@@ -20,9 +36,9 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
         id: '1',
         sender: '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F',
         recipient: user.address,
-        content: 'Hey there! Welcome to Web3 Messenger!',
-        timestamp: new Date(),
-        type: 'text'
+        content: 'Hey there, Welcome to Delve! Your go to Web3 Messenger!',
+        timestamp: new Date().toISOString(),
+        type: 'text' as const
       },
       unreadCount: 1
     }
@@ -34,16 +50,24 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
     e.preventDefault();
     if (!newMessage.trim() || !selectedChat) return;
 
+    // Create a new message
     const message: Message = {
       id: Date.now().toString(),
       sender: user.address,
       recipient: selectedChat.participants.find(p => p !== user.address) || '',
       content: newMessage,
-      timestamp: new Date(),
+      timestamp: new Date().toISOString(),
       type: 'text'
     };
 
-    setMessages(prev => [...prev, message]);
+    // Update the chat's last message directly
+    const updatedChat: Chat = {
+      ...selectedChat,
+      lastMessage: message,
+      unreadCount: 0
+    };
+    
+    setSelectedChat(updatedChat);
     setNewMessage('');
   };
 
@@ -53,6 +77,19 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
     onLogout();
   };
 
+//   if (!selectedChat) {
+//     return (
+//       <div className="h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-purple-50">
+//         <div className="text-center p-8 bg-white rounded-2xl shadow-xl">
+//           <MessageCircle className="w-16 h-16 mx-auto text-purple-400 mb-4" />
+//           <h2 className="text-2xl font-bold text-gray-800 mb-2">No Chat Selected</h2>
+//           <p className="text-gray-600">Select a chat to start messaging</p>
+//         </div>
+//       </div>
+//     );
+//   }
+
+  // Main chat interface
   return (
     <div className="h-screen flex bg-gradient-to-br from-slate-50 to-purple-50">
       {/* Sidebar */}
@@ -101,40 +138,47 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
 
         {/* Chat List */}
         <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
-          {chats.map((chat) => (
-            <div
-              key={chat.id}
-              onClick={() => setSelectedChat(chat)}
-              className={`p-4 border-b border-gray-100/50 cursor-pointer hover:bg-purple-50/50 transition-all duration-200 ${
-                selectedChat?.id === chat.id ? 'bg-gradient-to-r from-purple-50 to-pink-50 border-purple-200/50 shadow-sm' : ''
-              }`}
-            >
-              <div className="flex items-center space-x-3">
-                <div className="relative">
-                  <div className="w-14 h-14 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
-                    {chat.participants[1].slice(-2).toUpperCase()}
+              {chats.map((chat) => {
+                const otherParticipant = chat.participants.find(p => p !== user.address) || chat.participants[0];
+                return (
+                  <div
+                    key={chat.id}
+                    onClick={() => setSelectedChat(chat)}
+                    className={`p-4 border-b border-gray-100/50 cursor-pointer hover:bg-purple-50/50 transition-all duration-200 ${
+                      selectedChat?.id === chat.id ? 'bg-gradient-to-r from-purple-50 to-pink-50 border-purple-200/50 shadow-sm' : ''
+                    }`}
+                  >
+                    <div className="flex items-center space-x-3">
+                      <div className="relative">
+                        <div className="w-14 h-14 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                          {otherParticipant.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <h3 className="font-semibold text-gray-900 truncate text-lg">
+                            {otherParticipant.slice(0, 6)}...{otherParticipant.slice(-4)}
+                          </h3>
+                          <span className="text-sm text-gray-500 font-medium">
+                            {chat.lastMessage?.timestamp ? 
+                              new Date(chat.lastMessage.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 
+                              '2m'}
+                          </span>
+                        </div>
+                        <p className="text-gray-600 truncate">
+                          {chat.lastMessage?.content || 'No messages yet'}
+                        </p>
+                      </div>
+                      {chat.unreadCount > 0 && (
+                        <div className="bg-gradient-to-r from-purple-500 to-pink-500 text-white text-sm rounded-full w-6 h-6 flex items-center justify-center font-bold shadow-lg animate-pulse">
+                          {chat.unreadCount}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></div>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-gray-900 truncate text-lg">
-                      {chat.participants[1].slice(0, 6)}...{chat.participants[1].slice(-4)}
-                    </h3>
-                    <span className="text-sm text-gray-500 font-medium">2m</span>
-                  </div>
-                  <p className="text-gray-600 truncate">
-                    {chat.lastMessage?.content || 'No messages yet'}
-                  </p>
-                </div>
-                {chat.unreadCount > 0 && (
-                  <div className="bg-gradient-to-r from-purple-500 to-pink-500 text-white text-sm rounded-full w-6 h-6 flex items-center justify-center font-bold shadow-lg animate-pulse">
-                    {chat.unreadCount}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
+                );
+              })}
         </div>
       </div>
 
@@ -178,25 +222,25 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                 </div>
               </div>
               
-              {messages.map((message) => (
+              {selectedChat?.lastMessage && (
                 <div
-                  key={message.id}
-                  className={`flex ${message.sender === user.address ? 'justify-end' : 'justify-start'}`}
+                  key={selectedChat.lastMessage.id}
+                  className={`flex ${selectedChat.lastMessage.sender === user.address ? 'justify-end' : 'justify-start'}`}
                 >
                   <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
-                    message.sender === user.address
+                    selectedChat.lastMessage.sender === user.address
                       ? 'bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 text-white rounded-tr-lg shadow-lg'
                       : 'bg-white text-gray-800 rounded-tl-lg shadow-lg border border-gray-100'
                   }`}>
-                    <p className="text-lg">{message.content}</p>
+                    <p className="text-lg">{selectedChat.lastMessage.content}</p>
                     <p className={`text-sm mt-2 font-medium ${
-                      message.sender === user.address ? 'text-purple-200' : 'text-gray-500'
+                      selectedChat.lastMessage.sender === user.address ? 'text-purple-200' : 'text-gray-500'
                     }`}>
-                      {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {new Date(selectedChat.lastMessage.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </p>
                   </div>
                 </div>
-              ))}
+              )}
             </div>
 
             {/* Message Input */}
@@ -207,7 +251,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
                   placeholder="Type a message..."
-                  className="flex-1 px-6 py-4 bg-gray-100/80 rounded-3xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all duration-200 text-lg"
+                  className="flex-1 px-6 py-4 bg-gray-100/80 text-black rounded-3xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all duration-200 text-lg"
                 />
                 <button
                   type="submit"

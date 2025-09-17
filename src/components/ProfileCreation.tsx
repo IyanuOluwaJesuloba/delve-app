@@ -1,17 +1,34 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Upload, User, Loader2, CheckCircle, AlertCircle, Camera, Sparkles, Zap } from 'lucide-react';
 import { uploadToIPFS } from '../utils/ipfs';
 import { SmartContractService } from '../utils/smartContract';
+import { useNavigate } from 'react-router-dom';
 
 interface ProfileCreationProps {
-  walletAddress: string;
+  walletAddress?: string;
   onProfileCreated: () => void;
 }
 
 export const ProfileCreation: React.FC<ProfileCreationProps> = ({ 
-  walletAddress, 
+  walletAddress = '', 
   onProfileCreated 
 }) => {
+  const navigate = useNavigate();
+  
+  // Redirect if no wallet address is provided
+  // Reset form when wallet address changes
+  useEffect(() => {
+    if (!walletAddress) {
+      navigate('/');
+    } else {
+      // Reset form when wallet changes
+      setUsername('');
+      setProfileImage(null);
+      setPreviewUrl('');
+      setError('');
+      setStep('form');
+    }
+  }, [walletAddress, navigate]);
   const [username, setUsername] = useState('');
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
@@ -28,9 +45,8 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({
     }
   };
 
-  const generateENSName = (username: string, address: string): string => {
-    const shortAddress = address.slice(-6);
-    return `${username.toLowerCase()}-${shortAddress}.web3msg.eth`;
+  const generateENSName = (username: string): string => {
+    return `${username.toLowerCase()}.delve.eth`;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,18 +61,33 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({
       setError('');
       setStep('uploading');
 
-      // Upload image to IPFS
-      const imageUrl = await uploadToIPFS(profileImage);
+      const contractService = new SmartContractService();
+      const isRegistered = await contractService.isUserRegistered(walletAddress);
       
+      if (isRegistered) {
+        // User is already registered, fetch their profile
+        const userData = await contractService.getUser(walletAddress);
+        if (userData) {
+          // Store existing user data locally
+          localStorage.setItem('userProfile', JSON.stringify({
+            address: walletAddress,
+            username: userData.username,
+            profilePicture: userData.profileHash,
+            ensName: userData.ensName,
+          }));
+          
+          setStep('success');
+          setTimeout(() => onProfileCreated(), 1000);
+          return;
+        }
+      }
+
+      // If not registered or couldn't fetch profile, proceed with registration
+      const imageUrl = await uploadToIPFS(profileImage);
       setStep('blockchain');
       
-      // Register user on smart contract
-      const contractService = new SmartContractService();
-      const ensName = generateENSName(username, walletAddress);
-      
+      const ensName = generateENSName(username);
       await contractService.registerUser(username, imageUrl, ensName);
-      
-      setStep('success');
       
       // Store user data locally
       localStorage.setItem('userProfile', JSON.stringify({
@@ -66,13 +97,13 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({
         ensName,
       }));
       
-      setTimeout(() => {
-        onProfileCreated();
-      }, 2000);
+      setStep('success');
+      setTimeout(() => onProfileCreated(), 2000);
       
     } catch (error) {
-      console.error('Error creating profile:', error);
-      setError('Failed to create profile. Please try again.');
+      console.error('Error in profile creation flow:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Failed to process profile';
+      setError(`Error: ${errorMessage}. Please try again.`);
       setStep('form');
     } finally {
       setIsUploading(false);
@@ -118,7 +149,7 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({
               <CheckCircle className="w-10 h-10 text-white" />
             </div>
             <h3 className="text-2xl font-bold text-gray-800 mb-3">Profile Created!</h3>
-            <p className="text-gray-600 text-lg">Welcome to Web3 Messenger. Entering...</p>
+            <p className="text-gray-600 text-lg">Welcome to Delve! Entering...</p>
             <div className="mt-4">
               <Sparkles className="w-6 h-6 text-yellow-500 mx-auto animate-spin" />
             </div>
@@ -156,43 +187,45 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({
               <p className="text-gray-400 text-sm mt-1">This will be stored on IPFS</p>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Username
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-6 py-4 border border-gray-300 rounded-2xl focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-all duration-300 text-lg bg-gray-50 hover:bg-white"
-                placeholder="Enter your username"
-                required
-              />
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Username
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full px-6 py-4 border border-gray-300 rounded-2xl focus:ring-2 focus:ring-purple-500 text-purple-500 focus:border-transparent outline-none transition-all duration-300 text-lg bg-gray-50 hover:bg-white"
+                  placeholder="Enter your username"
+                  required
+                />
+              </div>
+
+              {username && (
+                <div className="bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-200 rounded-2xl p-6">
+                  <p className="text-purple-700 font-semibold mb-2">Your ENS Name:</p>
+                  <p className="text-purple-800 font-mono text-lg bg-white/50 rounded-lg px-3 py-2">
+                    {generateENSName(username)}
+                  </p>
+                </div>
+              )}
+
+              {error && (
+                <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center space-x-3">
+                  <AlertCircle className="w-6 h-6 text-red-500" />
+                  <p className="text-red-700 font-medium">{error}</p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isUploading || !username || !profileImage}
+                className="w-full bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 hover:from-purple-600 hover:via-pink-600 hover:to-blue-600 text-white font-bold py-4 px-8 rounded-2xl transition-all duration-300 transform hover:scale-105 hover:shadow-2xl disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none text-lg"
+              >
+                Create Profile
+              </button>
             </div>
-
-            {username && (
-              <div className="bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-200 rounded-2xl p-6">
-                <p className="text-purple-700 font-semibold mb-2">Your ENS Name:</p>
-                <p className="text-purple-800 font-mono text-lg bg-white/50 rounded-lg px-3 py-2">
-                  {generateENSName(username, walletAddress)}
-                </p>
-              </div>
-            )}
-
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center space-x-3">
-                <AlertCircle className="w-6 h-6 text-red-500" />
-                <p className="text-red-700 font-medium">{error}</p>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isUploading || !username || !profileImage}
-              className="w-full bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 hover:from-purple-600 hover:via-pink-600 hover:to-blue-600 text-white font-bold py-4 px-8 rounded-2xl transition-all duration-300 transform hover:scale-105 hover:shadow-2xl disabled:opacity-70 disabled:cursor-not-allowed disabled:transform-none text-lg"
-            >
-              Create Profile
-            </button>
           </form>
         );
     }
@@ -212,15 +245,18 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({
           <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent rounded-3xl"></div>
           
           <div className="relative z-10">
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-3">Create Your Profile</h1>
-            <p className="text-gray-600 text-lg">Set up your Web3 identity</p>
-            <div className="text-sm text-gray-500 font-mono mt-3 bg-gray-100 rounded-lg px-3 py-2 inline-block">
-              {walletAddress.slice(0, 6)}...{walletAddress.slice(-4)}
+            <div className="text-center mb-8">
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-3">Create Your Profile</h1>
+              <p className="text-gray-600 text-lg">Set up your Web3 identity</p>
+              <div className="mt-4 bg-gray-50 p-4 rounded-2xl border border-gray-200 inline-block">
+                <p className="text-xs font-medium text-gray-500 mb-1">Connected Wallet</p>
+                <p className="font-mono text-sm text-gray-800 break-all">
+                  {walletAddress || 'Not connected'}
+                </p>
+              </div>
             </div>
-          </div>
 
-          {renderStepContent()}
+            {renderStepContent()}
           </div>
         </div>
       </div>

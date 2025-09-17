@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { WalletConnection } from './components/WalletConnection';
 import { ProfileCreation } from './components/ProfileCreation';
 import { MessagingInterface } from './components/MessagingInterface';
@@ -50,34 +50,41 @@ function App() {
   };
 
   const handleLogout = () => {
+    localStorage.removeItem('userProfile');
     setUser(null);
     setWalletAddress('');
     setAppState('connecting');
+    // Force a full page reload to reset the app state completely
+    window.location.href = '/';
   };
 
   return (
     <Router>
-      <div className="App">
-        <Routes>
+      <Routes>
+        {!walletAddress ? (
+          <Route path="/*" element={<WalletConnection onConnect={handleWalletConnect} />} />
+        ) : appState === 'creating-profile' || !user ? (
           <Route 
-            path="/" 
+            path="/*" 
             element={
-              appState === 'connecting' ? (
-                <WalletConnection onConnect={handleWalletConnect} />
-              ) : appState === 'creating-profile' ? (
-                <ProfileCreation 
-                  walletAddress={walletAddress} 
-                  onProfileCreated={handleProfileCreated} 
-                />
-              ) : user ? (
-                <MessagingInterface user={user} onLogout={handleLogout} />
-              ) : (
-                <Navigate to="/" replace />
-              )
+              <ProfileCreation 
+                walletAddress={walletAddress} 
+                onProfileCreated={handleProfileCreated} 
+              />
             } 
           />
-        </Routes>
-      </div>
+        ) : (
+          <Route 
+            path="/*" 
+            element={
+              <MessagingInterface 
+                user={user} 
+                onLogout={handleLogout} 
+              />
+            } 
+          />
+        )}
+      </Routes>
     </Router>
   );
 }
