@@ -29,7 +29,7 @@ interface MessagingInterfaceProps {
 export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, onLogout }) => {
   const [selectedChat, setSelectedChat] = useState<Chat | null>(null);
   const [newMessage, setNewMessage] = useState('');
-  const [chats] = useState<Chat[]>([
+  const [chats, setChats] = useState<Chat[]>([
     {
       id: '1',
       participants: [user.address, '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F'],
@@ -47,15 +47,59 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
   const [searchTerm, setSearchTerm] = useState('');
   const { disconnectWallet } = useWallet();
 
-  // Profiles from smart contract
-  const [currentProfile, setCurrentProfile] = useState<{ ensName?: string; avatarUrl?: string }>({
-    ensName: user.ensName,
-    avatarUrl: user.profilePicture,
-  });
+  // Profile details to display for the signed-in user (prefer Create Profile data, name = ENS if present)
+  const [currentProfile, setCurrentProfile] = useState<{ displayName: string; avatarUrl?: string }>(
+    () => ({
+      displayName: user.ensName || user.username,
+      avatarUrl: (() => {
+        const hash = user.profilePicture;
+        if (!hash) return undefined;
+        if (hash.startsWith('http')) return hash;
+        const cleaned = hash.replace(/^ipfs:\/\//, '');
+        return `https://ipfs.io/ipfs/${cleaned}`;
+      })(),
+    })
+  );
   const [addressProfiles, setAddressProfiles] = useState<Record<string, { ensName?: string; avatarUrl?: string }>>({});
+
+  // Reset UI state when the signed-in user changes and prioritize local profile data
+  useEffect(() => {
+    // Reset selected chat
+    setSelectedChat(null);
+    // Reset chats to use the new user's address
+    setChats([
+      {
+        id: '1',
+        participants: [user.address, '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F'],
+        lastMessage: {
+          id: '1',
+          sender: '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F',
+          recipient: user.address,
+          content: 'Hey there, Welcome to Delve! Your go to Delve!',
+          timestamp: new Date().toISOString(),
+          type: 'text' as const,
+        },
+        unreadCount: 1,
+      },
+    ]);
+    // Reset current profile to the Create Profile details (ENS preferred)
+    setCurrentProfile({
+      displayName: user.ensName || user.username,
+      avatarUrl: (() => {
+        const hash = user.profilePicture;
+        if (!hash) return undefined;
+        if (hash.startsWith('http')) return hash;
+        const cleaned = hash.replace(/^ipfs:\/\//, '');
+        return `https://ipfs.io/ipfs/${cleaned}`;
+      })(),
+    });
+    // Clear any cached address profiles to avoid showing stale avatars/names
+    setAddressProfiles({});
+  }, [user.address, user.ensName, user.profilePicture, user.username]);
 
   const ipfsToHttp = (hash?: string) => {
     if (!hash) return undefined;
+    if (hash.startsWith('http')) return hash;
     const cleaned = hash.replace(/^ipfs:\/\//, '');
     return `https://ipfs.io/ipfs/${cleaned}`;
   };
@@ -68,13 +112,14 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
         if (!user?.address) return;
         const data = await svc.getUser(user.address);
         if (!mounted || !data) return;
-        setCurrentProfile({
-          ensName: data.ensName || user.ensName || user.username,
-          avatarUrl: ipfsToHttp(data.profileHash) || user.profilePicture,
-        });
-      } catch (e) {
-        // keep fallbacks
-        setCurrentProfile({ ensName: user.ensName || user.username, avatarUrl: user.profilePicture });
+        // Only fill avatar from contract if missing locally; keep displayName from Create Profile
+        setCurrentProfile(prev => ({
+          displayName: prev.displayName,
+          avatarUrl: prev.avatarUrl || ipfsToHttp(data.profileHash) || prev.avatarUrl,
+        }));
+      } catch {
+        // Keep existing local details from Create Profile
+        setCurrentProfile(prev => prev);
       }
     };
     load();
@@ -159,18 +204,19 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                 {currentProfile.avatarUrl ? (
                   <img 
                     src={currentProfile.avatarUrl} 
-                    alt={currentProfile.ensName || user.username}
+                    alt={currentProfile.displayName}
                     className="w-12 h-12 rounded-2xl object-cover shadow-lg"
+                    onError={() => setCurrentProfile(prev => ({ ...prev, avatarUrl: undefined }))}
                   />
                 ) : (
                   <div className="w-12 h-12 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg">
-                    {user.username.slice(0, 2).toUpperCase()}
+                    {currentProfile.displayName.slice(0, 2).toUpperCase()}
                   </div>
                 )}
                 <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full"></div>
               </div>
               <div>
-                <h2 className="font-bold text-gray-800 text-lg">{currentProfile.ensName || user.username}</h2>
+                <h2 className="font-bold text-gray-800 text-lg">{currentProfile.displayName}</h2>
                 <p className="text-sm text-emerald-500 font-medium">● Online</p>
               </div>
             </div>

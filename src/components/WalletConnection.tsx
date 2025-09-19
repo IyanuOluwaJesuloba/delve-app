@@ -19,16 +19,28 @@ export const WalletConnection: React.FC<WalletConnectionProps> = ({ onConnect })
       const connected = await connectWallet();
       if (connected) {
         // Only call onConnect for the initial connection, not when switching wallets
-        setTimeout(() => {
-          onConnect(wallet.address!);
+        setTimeout(async () => {
+          try {
+            const accounts = await window.ethereum?.request({ method: 'eth_accounts' }) as string[] | undefined;
+            const addr = accounts?.[0] || wallet.address!;
+            onConnect(addr);
+          } catch {
+            onConnect(wallet.address!);
+          }
         }, 1000);
       }
     } else {
       // Initial connection
       const connected = await connectWallet();
       if (connected) {
-        setTimeout(() => {
-          onConnect(wallet.address!);
+        setTimeout(async () => {
+          try {
+            const accounts = await window.ethereum?.request({ method: 'eth_accounts' }) as string[] | undefined;
+            const addr = accounts?.[0] || wallet.address!;
+            onConnect(addr);
+          } catch {
+            onConnect(wallet.address!);
+          }
         }, 1000);
       }
     }
