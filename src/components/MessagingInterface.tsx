@@ -60,28 +60,15 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
       })(),
     })
   );
-  const [addressProfiles, setAddressProfiles] = useState<Record<string, { ensName?: string; avatarUrl?: string }>>({});
+  const [addressProfiles, setAddressProfiles] = useState<Record<string, { username?: string; ensName?: string; avatarUrl?: string }>>({});
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
   // Reset UI state when the signed-in user changes and prioritize local profile data
   useEffect(() => {
     // Reset selected chat
     setSelectedChat(null);
     // Reset chats to use the new user's address
-    setChats([
-      {
-        id: '1',
-        participants: [user.address, '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F'],
-        lastMessage: {
-          id: '1',
-          sender: '0x742d35CC6635C0532925a3b8D39AD5a3d5ac8E2F',
-          recipient: user.address,
-          content: 'Hey there, Welcome to Delve! Your go to Delve!',
-          timestamp: new Date().toISOString(),
-          type: 'text' as const,
-        },
-        unreadCount: 1,
-      },
-    ]);
+    setChats([]);
     // Reset current profile to the Create Profile details (ENS preferred)
     setCurrentProfile({
       displayName: user.ensName || user.username,
@@ -139,7 +126,9 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
         setAddressProfiles(prev => ({
           ...prev,
           [addr]: {
-            ensName: data.ensName || undefined,
+            // Treat username as the ENS name
+            username: (data.ensName || data.username) || undefined,
+            ensName: (data.ensName || data.username) || undefined,
             avatarUrl: ipfsToHttp(data.profileHash),
           },
         }));
@@ -159,6 +148,70 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
       mounted = false;
     };
   }, [chats, user.address, addressProfiles]);
+
+  // Close the user menu when switching chats
+  useEffect(() => {
+    setShowUserMenu(false);
+  }, [selectedChat?.id]);
+
+  // Load all registered users and populate chat list (excluding current user)
+  useEffect(() => {
+    let mounted = true;
+    const svc = new SmartContractService();
+    const loadUsers = async () => {
+      try {
+        if (!user?.address) return;
+        const all = await svc.getAllUsers();
+        if (!mounted) return;
+        const others = (all || [])
+          .map(a => a?.toLowerCase())
+          .filter((a): a is string => !!a && a !== user.address.toLowerCase());
+        // Keep the default welcome chat, then add each user as a chat
+        setChats(prev => {
+          // Preserve the welcome chat with id '1' if present
+          const base = prev.find(c => c.id === '1') ? prev.filter(c => c.id === '1') : [];
+          const newChats: Chat[] = others.map((addr, idx) => ({
+            id: `u-${addr}`,
+            participants: [user.address, addr],
+            lastMessage: {
+              id: `m-${Date.now()}-${idx}`,
+              sender: addr,
+              recipient: user.address,
+              content: 'Start a conversation',
+              timestamp: new Date().toISOString(),
+              type: 'text'
+            },
+            unreadCount: 0,
+          }));
+          // Avoid duplicates by id
+          const mergedMap = new Map<string, Chat>();
+          [...base, ...newChats].forEach(c => mergedMap.set(c.id, c));
+          return Array.from(mergedMap.values());
+        });
+      } catch {
+        // ignore fetch errors for now
+      }
+    };
+    loadUsers();
+    return () => { mounted = false; };
+  }, [user.address]);
+
+  // Basic handlers for call buttons
+  const handleVoiceCall = () => {
+    if (!selectedChat) return;
+    const other = selectedChat.participants.find(p => p !== user.address) || selectedChat.participants[0];
+    const name = addressProfiles[other]?.username || addressProfiles[other]?.ensName || `${other.slice(0, 6)}...${other.slice(-4)}`;
+    alert(`Voice call (placeholder) with ${name}`);
+  };
+
+  const handleVideoCall = () => {
+    if (!selectedChat) return;
+    const other = selectedChat.participants.find(p => p !== user.address) || selectedChat.participants[0];
+    const name = addressProfiles[other]?.username || addressProfiles[other]?.ensName || `${other.slice(0, 6)}...${other.slice(-4)}`;
+    alert(`Video call (placeholder) with ${name}`);
+  };
+
+  const toggleUserMenu = () => setShowUserMenu(v => !v);
 
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,7 +300,19 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
 
         {/* Chat List */}
         <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
-              {chats.map((chat) => {
+              {chats
+                .filter((chat) => {
+                  if (!searchTerm.trim()) return true;
+                  const otherParticipant = chat.participants.find(p => p !== user.address) || chat.participants[0];
+                  const p = addressProfiles[otherParticipant];
+                  const term = searchTerm.toLowerCase();
+                  return (
+                    otherParticipant.toLowerCase().includes(term) ||
+                    (p?.username && p.username.toLowerCase().includes(term)) ||
+                    (p?.ensName && p.ensName.toLowerCase().includes(term))
+                  );
+                })
+                .map((chat) => {
                 const otherParticipant = chat.participants.find(p => p !== user.address) || chat.participants[0];
                 const otherProfile = addressProfiles[otherParticipant];
                 return (
@@ -262,7 +327,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                       {otherProfile?.avatarUrl ? (
                         <img
                           src={otherProfile.avatarUrl}
-                          alt={otherProfile.ensName || otherParticipant}
+                          alt={otherProfile.username || otherProfile.ensName || otherParticipant}
                           className="w-14 h-14 rounded-2xl object-cover shadow-lg"
                         />
                       ) : (
@@ -273,7 +338,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <h3 className="font-semibold text-gray-900 truncate text-lg">
-                            {otherProfile?.ensName || `${otherParticipant.slice(0, 6)}...${otherParticipant.slice(-4)}`}
+                            {otherProfile?.username || otherProfile?.ensName || `${otherParticipant.slice(0, 6)}...${otherParticipant.slice(-4)}`}
                           </h3>
                           <span className="text-sm text-gray-500 font-medium">
                             {chat.lastMessage?.timestamp ? 
@@ -303,6 +368,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
           <>
             {/* Chat Header */}
             <div className="p-6 bg-white/80 backdrop-blur-xl border-b border-gray-200/50 flex items-center justify-between shadow-sm">
+              {/* Left: Avatar */}
               <div className="flex items-center space-x-3">
                 {(() => {
                   const other = selectedChat.participants.find(p => p !== user.address) || selectedChat.participants[0];
@@ -320,82 +386,104 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
                   );
                 })()}
               </div>
+              {/* Middle: Name */}
               <div>
                 {(() => {
                   const other = selectedChat.participants.find(p => p !== user.address) || selectedChat.participants[0];
                   const p = addressProfiles[other];
                   return (
                     <h3 className="font-bold text-gray-800 text-lg">
-                      {p?.ensName || `${other.slice(0, 6)}...${other.slice(-4)}`}
+                      {p?.username || p?.ensName || `${other.slice(0, 6)}...${other.slice(-4)}`}
                     </h3>
                   );
                 })()}
                 <p className="text-sm text-emerald-500 font-medium">● Online</p>
               </div>
-
-              <div className="flex items-center space-x-2">
-                <button className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
+              {/* Right: Actions */}
+              <div className="flex items-center space-x-2 relative">
+                <button onClick={handleVoiceCall} className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
                   <Phone className="w-5 h-5 text-gray-600" />
                 </button>
-                <button className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
+                <button onClick={handleVideoCall} className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
                   <Video className="w-5 h-5 text-gray-600" />
                 </button>
-                <button className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
+                <button onClick={toggleUserMenu} className="p-3 hover:bg-purple-100 rounded-2xl transition-all duration-200 hover:scale-110">
                   <MoreVertical className="w-5 h-5 text-gray-600" />
                 </button>
-              </div>
-              </div>
-
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-gradient-to-b from-purple-50/30 to-pink-50/30 scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
-              <div className="flex justify-start">
-                <div className="bg-white rounded-3xl rounded-tl-lg px-6 py-4 max-w-sm shadow-lg border border-gray-100">
-                  <p className="text-gray-800 text-lg">Hey there, welcome to Delve!</p>
-                  <p className="text-sm text-gray-500 mt-2 font-medium">2:30 PM</p>
-                </div>
-              </div>
-              
-              {selectedChat?.lastMessage && (
-                <div
-                  key={selectedChat.lastMessage.id}
-                  className={`flex ${selectedChat.lastMessage.sender === user.address ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
-                    selectedChat.lastMessage.sender === user.address
-                      ? 'bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 text-white rounded-tr-lg shadow-lg'
-                      : 'bg-white text-gray-800 rounded-tl-lg shadow-lg border border-gray-100'
-                  }`}>
-                    <p className="text-lg">{selectedChat.lastMessage.content}</p>
-                    <p className={`text-sm mt-2 font-medium ${
-                      selectedChat.lastMessage.sender === user.address ? 'text-purple-200' : 'text-gray-500'
-                    }`}>
-                      {new Date(selectedChat.lastMessage.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </p>
-                  </div>
-                </div>
+                {showUserMenu && (
+                  (() => {
+                    const other = selectedChat.participants.find(p => p !== user.address) || selectedChat.participants[0];
+                    const p = addressProfiles[other];
+                    const display = p?.username || p?.ensName || `${other.slice(0,6)}...${other.slice(-4)}`;
+                    return (
+                      <div className="absolute right-0 top-14 w-64 bg-white border border-gray-200 rounded-xl shadow-xl p-4 z-20">
+                        <div className="flex items-center space-x-3 mb-3">
+                          {p?.avatarUrl ? (
+                            <img src={p.avatarUrl} alt={display} className="w-10 h-10 rounded-xl object-cover" />
+                          ) : (
+                            <div className="w-10 h-10 bg-gradient-to-br from-purple-400 via-pink-400 to-blue-400 rounded-xl flex items-center justify-center text-white font-bold">
+                              {other.slice(0,2).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-semibold text-gray-800 truncate">{display}</div>
+                          <div className="text-xs text-gray-500 truncate">{other}</div>
+                        </div>
+                      </div>
+                      <div className="text-sm text-gray-600">
+                        <div><span className="font-medium">ENS:</span> {p?.ensName || '—'}</div>
+                        <div className="truncate"><span className="font-medium">Address:</span> {other}</div>
+                      </div>
+                    </div>
+                  );
+                })()
               )}
             </div>
+          </div>
 
-            {/* Message Input */}
-            <div className="p-6 bg-white/80 backdrop-blur-xl border-t border-gray-200/50">
-              <form onSubmit={sendMessage} className="flex items-center space-x-3">
-                <input
-                  type="text"
-                  value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  placeholder="Type a message..."
-                  className="flex-1 px-6 py-4 bg-gray-100/80 text-black rounded-3xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all duration-200 text-lg"
-                />
-                <button
-                  type="submit"
-                  disabled={!newMessage.trim()}
-                  className="bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 hover:from-purple-600 hover:via-pink-600 hover:to-blue-600 text-white p-4 rounded-3xl transition-all duration-300 transform hover:scale-110 hover:shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-                >
-                  <Send className="w-5 h-5" />
-                </button>
-              </form>
-            </div>
-          </>
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-gradient-to-b from-purple-50/30 to-pink-50/30 scrollbar-thin scrollbar-thumb-purple-200 scrollbar-track-transparent">
+            {selectedChat?.lastMessage && (
+              <div
+                key={selectedChat.lastMessage.id}
+                className={`flex ${selectedChat.lastMessage.sender === user.address ? 'justify-end' : 'justify-start'}`}
+              >
+                <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
+                  selectedChat.lastMessage.sender === user.address
+                    ? 'bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 text-white rounded-tr-lg shadow-lg'
+                    : 'bg-white text-gray-800 rounded-tl-lg shadow-lg border border-gray-100'
+                }`}>
+                  <p className="text-lg">{selectedChat.lastMessage.content}</p>
+                  <p className={`text-sm mt-2 font-medium ${
+                    selectedChat.lastMessage.sender === user.address ? 'text-purple-200' : 'text-gray-500'
+                  }`}>
+                    {new Date(selectedChat.lastMessage.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Message Input */}
+          <div className="p-6 bg-white/80 backdrop-blur-xl border-t border-gray-200/50">
+            <form onSubmit={sendMessage} className="flex items-center space-x-3">
+              <input
+                type="text"
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                placeholder="Type a message..."
+                className="flex-1 px-6 py-4 bg-gray-100/80 text-black rounded-3xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all duration-200 text-lg"
+              />
+              <button
+                type="submit"
+                disabled={!newMessage.trim()}
+                className="bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 hover:from-purple-600 hover:via-pink-600 hover:to-blue-600 text-white p-4 rounded-3xl transition-all duration-300 transform hover:scale-110 hover:shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+              >
+                <Send className="w-5 h-5" />
+              </button>
+            </form>
+          </div>
+        </> 
         ) : (
           <div className="flex-1 flex items-center justify-center bg-gradient-to-br from-purple-50/50 to-pink-50/50">
             <div className="text-center">

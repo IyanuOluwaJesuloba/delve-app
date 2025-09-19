@@ -15,6 +15,9 @@ export interface IUserRegistry extends ethers.Contract {
   
   // @ts-expect-error - The following methods are dynamically added by ethers.js
   isUserRegistered: (address: string) => Promise<boolean>;
+
+  // @ts-expect-error - The following methods are dynamically added by ethers.js
+  getAllUsers: () => Promise<string[]>;
 }
 
 // Contract ABIs
@@ -1495,6 +1498,20 @@ export class SmartContractService {
     } catch (error) {
       console.error('Error checking user registration:', error);
       return false;
+    }
+  }
+
+  // Fetch all registered users
+  async getAllUsers(): Promise<string[]> {
+    try {
+      await this.ensureContractsInitialized();
+      if (!this.registrationContract) throw new Error('Registration contract not initialized');
+      const users: string[] = await (this.registrationContract as IUserRegistry).getAllUsers();
+      if (!Array.isArray(users)) return [];
+      return users;
+    } catch (error) {
+      console.error('Error fetching all users:', error);
+      return [];
     }
   }
 }
