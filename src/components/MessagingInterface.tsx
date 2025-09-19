@@ -158,7 +158,7 @@ export const MessagingInterface: React.FC<MessagingInterfaceProps> = ({ user, on
     return () => {
       mounted = false;
     };
-  }, [chats, user.address]);
+  }, [chats, user.address, addressProfiles]);
 
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
